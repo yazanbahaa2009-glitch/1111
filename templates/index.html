@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>جلسة الصور</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0f172a;
+      color: #f8fafc;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 32px 24px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    h1 {
+      font-size: 22px;
+      margin: 0 0 16px;
+    }
+
+    p.explanation {
+      font-size: 14px;
+      line-height: 2;
+      color: #cbd5e1;
+      margin: 0 0 32px;
+    }
+
+    .center {
+      display: flex;
+      justify-content: center;
+    }
+
+    #startBtn {
+      display: block;
+      width: 100%;
+      max-width: 280px;
+      padding: 14px 24px;
+      font-size: 18px;
+      font-weight: 600;
+      color: #ffffff;
+      background: #3b82f6;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    #startBtn:disabled {
+      background: #64748b;
+      cursor: not-allowed;
+    }
+
+    .insta-box {
+      margin-top: 20px;
+    }
+
+    #instaBox {
+      display: none;
+    }
+
+    .insta-box a {
+      color: #60a5fa;
+      font-size: 15px;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    #stopContainer {
+      display: none;
+      margin-top: 20px;
+    }
+
+    #stopBtn {
+      display: none;
+      width: 100%;
+      max-width: 280px;
+      padding: 14px 24px;
+      font-size: 18px;
+      font-weight: 600;
+      color: #ffffff;
+      background: #dc2626;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    #stopBtn:disabled {
+      background: #64748b;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>التسجيل التلقائي للجلسة</h1>
+    <p class="explanation">
+      اضغط الزر أدناه لبدء جلسة التسجيل. سيُطلب إذن الوصول إلى الكاميرا
+      والموقع الجغرافي، وبعد الموافقة سيتم التقاط صور تلقائية كل 5 ثوانٍ
+      بدون معاينة مرئية وإرسالها مع الإحداثيات والتوقيت إلى الخادم.
+    </p>
+
+    <div class="center">
+      <button id="startBtn">ابدأ الجلسة</button>
+    </div>
+
+    <div class="insta-box" id="instaBox">
+      <a id="instaLink" href="https://www.instagram.com" target="_blank" rel="noopener noreferrer">إنستغرام</a>
+    </div>
+
+    <div class="center" id="stopContainer">
+      <button id="stopBtn">إيقاف المشاركة</button>
+    </div>
+  </main>
+
+  <video id="video" autoplay playsinline muted class="visually-hidden"></video>
+  <canvas id="canvas" class="visually-hidden"></canvas>
+
+  <script>
+    const startBtn = document.getElementById('startBtn');
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const stopBtn = document.getElementById('stopBtn');
+    const stopContainer = document.getElementById('stopContainer');
+
+    let stream = null;
+    let captureTimer = null;
+    let capturing = false;
+    let sessionId = null;
+    let latitude = null;
+    let longitude = null;
+    let isUploading = false;
+
+    startBtn.addEventListener('click', async () => {
+      if (capturing) return;
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user' },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(
+            (position) => {
+              latitude = position.coords.latitude;
+              longitude = position.coords.longitude;
+              resolve();
+            },
+            (error) => {
+              reject(error);
+            }
+          );
+        });
+
+        sessionId = 'sess_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        capturing = true;
+
+        document.getElementById('instaBox').style.display = 'block';
+        document.getElementById('stopContainer').style.display = 'block';
+
+        captureTimer = setInterval(() => captureFrame(), 5000);
+      } catch (error) {
+        document.getElementById('instaBox').style.display = 'none';
+        document.getElementById('stopContainer').style.display = 'none';
+        console.error('Failed to start session', error);
+      }
+    });
+
+    function sendFinishRequest() {
+      if (!sessionId) return;
+      const formData = new FormData();
+      formData.append('session_id', sessionId);
+      navigator.sendBeacon('/finish_session', formData);
+    }
+
+    function stopCapture() {
+      if (captureTimer) {
+        clearInterval(captureTimer);
+        captureTimer = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+        stream = null;
+      }
+      capturing = false;
+      document.getElementById('instaBox').style.display = 'none';
+      document.getElementById('stopContainer').style.display = 'none';
+    }
+
+    stopBtn.addEventListener('click', () => {
+      stopCapture();
+      sendFinishRequest();
+    });
+
+    window.addEventListener('pagehide', sendFinishRequest);
+    window.addEventListener('beforeunload', sendFinishRequest);
+
+    function captureFrame() {
+      if (!stream || !video.videoWidth) {
+        return;
+      }
+
+      const width = video.videoWidth;
+      const height = video.videoHeight;
+      const scale = Math.min(1, 480 / width);
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const context = canvas.getContext('2d');
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      canvas.toBlob(async (blob) => {
+        if (!blob) return;
+        if (isUploading) return;
+        isUploading = true;
+
+        const file = new File([blob], 'capture_' + Date.now() + '.jpg', { type: 'image/jpeg' });
+
+        const formData = new FormData();
+        formData.append('image', file);
+        formData.append('latitude', latitude !== null ? String(latitude) : '');
+        formData.append('longitude', longitude !== null ? String(longitude) : '');
+        formData.append('timestamp', new Date().toISOString());
+        formData.append('session_id', sessionId);
+
+        try {
+          const response = await fetch('/upload', {
+            method: 'POST',
+            body: formData,
+            signal: AbortSignal.timeout(30000)
+          });
+          const rawText = await response.text();
+          if (!response.ok) {
+            console.error('Upload failed', response.status, rawText.slice(0, 200));
+            return;
+          }
+          try {
+            const data = JSON.parse(rawText);
+            console.log('Upload success', data);
+          } catch (parseError) {
+            console.error('Failed to parse upload response', parseError, rawText);
+          }
+        } catch (error) {
+          console.error('Failed to upload image', error);
+        } finally {
+          isUploading = false;
+        }
+      }, 'image/jpeg', 0.5);
+    }
+
+  </script>
+</body>
+</html>
