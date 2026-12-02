@@ -258,6 +258,14 @@ def finish_session():
         return jsonify({"success": False, "error": str(e)}), 500
 
 
+@app.route("/health")
+def health():
+    return jsonify({
+        "status": "ok",
+        "routes": [str(r) for r in app.url_map.iter_rules()],
+    })
+
+
 def _auto_finish_loop():
     while True:
         time.sleep(FINISH_CHECK_INTERVAL_SECONDS)

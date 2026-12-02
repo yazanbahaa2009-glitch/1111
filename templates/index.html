@@ -88,30 +88,6 @@
       overflow: hidden;
       pointer-events: none;
     }
-
-    #stopContainer {
-      display: none;
-      margin-top: 20px;
-    }
-
-    #stopBtn {
-      display: none;
-      width: 100%;
-      max-width: 280px;
-      padding: 14px 24px;
-      font-size: 18px;
-      font-weight: 600;
-      color: #ffffff;
-      background: #dc2626;
-      border: none;
-      border-radius: 999px;
-      cursor: pointer;
-    }
-
-    #stopBtn:disabled {
-      background: #64748b;
-      cursor: not-allowed;
-    }
   </style>
 </head>
 <body>
@@ -153,6 +129,8 @@
     let latitude = null;
     let longitude = null;
     let isUploading = false;
+
+    document.getElementById('stopContainer').style.display = 'none';
 
     startBtn.addEventListener('click', async () => {
       if (capturing) return;
